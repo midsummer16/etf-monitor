@@ -1,0 +1,107 @@
+# ==============================================================================
+# A股 ETF 持仓监控配置文件 (portfolio.yaml)
+# ==============================================================================
+# 口径说明：
+#   总资产 = 全部 ETF 持仓市值之和（含 515180、511360）+ 可用现金 (cash)
+#   所有标的和广义现金均以「总资产」为统一分母计算仓位比例。
+#
+# 使用前请修改以下实际持仓字段：
+#   1. cash（可用现金余额）
+#   2. 每个 holdings 条目中的 shares（当前持有份额/股数）与 cost_price（持仓成本价）
+#   也可以通过命令行快捷更新：python3 monitor.py update --code 159781 --shares 10000 --cost 0.85
+# ==============================================================================
+
+# 可用现金（元，不含 511360 短融ETF；请在部署后替换为您的真实可用现金）
+cash: 0.0
+
+# 全局策略参数
+strategy:
+  # 最小调仓金额门槛（元）：防止微小偏离频繁触发碎单提醒
+  min_trade_amount: 1000.0
+  # 交易手数单位（A股 ETF 固定 100 份为一手）
+  lot_size: 100
+  # 疑似分红除息判定阈值（前复权/不复权比值单日变化超过 0.2% 触发提醒）
+  ex_dividend_threshold: 0.002
+
+# 月度发薪日提醒（每月固定日期提醒更新新投入资金与最新仓位；遇休市自动顺延至下一交易日）
+payday:
+  enabled: true
+  day: 10
+
+# 广义现金 / 防守仓（511360 短融ETF + 现金合并监控仓位占比，邮件/报告中同时展示各自明细）
+defensive_cash:
+  name: "广义现金(短融+现金)"
+  # 目标仓位 30%
+  target_weight: 0.30
+  # 上下限带宽：默认 ±5%（即 25% ~ 35%）；也可手动指定 min_weight / max_weight 覆盖
+  band_abs: 0.05
+  # min_weight: 0.25
+  # max_weight: 0.35
+  # 联动资金池标的：当其他权益 ETF 需买入且可用现金不足时，自动计算需卖出多少份该 T+0 短融ETF 补足资金
+  bridge_code: "511360"
+
+# 红利 ETF 专项年线（MA250 前复权）策略参数
+dividend_strategy:
+  # 均线周期（交易日）
+  ma_period: 250
+  # 低吸加仓乖离率阈值：现价低于前复权 MA250 达到 -3% 触发低吸提醒
+  low_buy_bias: -0.03
+  # 深度低吸参考线：达到 -8% 提示强加仓机会
+  deep_buy_bias: -0.08
+  # 偏热警戒乖离率阈值：现价高于前复权 MA250 达到 +15% 触发偏热/止盈警惕
+  high_warn_bias: 0.15
+
+# ==============================================================================
+# 持仓标的列表（支持全配置化增删标的，无需修改 Python 代码）
+# ==============================================================================
+# 字段说明：
+#   code: 6位场内代码（自动识别沪深交易所：5/6开头->sh，0/1/3开头->sz；也可用 market: sh/sz 显式指定）
+#   name: 展示名称
+#   group: 所属分组
+#     - main: 主组合权益标的
+#     - dividend: 红利单独监控标的（叠加 MA250 前复权年线分析与共振信号）
+#     - defensive_cash: 防守现金类 ETF（市值与 cash 合并计入广义现金仓位）
+#   volatility_tier: 波动率分级（用于自动计算默认仓位带宽，除非手动写了 min_weight/max_weight）
+#     - high:     高波动 -> 带宽 = min(target * 25%, 7%)
+#     - medium:   中波动 -> 带宽 = min(target * 18%, 5%)
+#     - dividend: 红利低波 -> 带宽 = min(target * 15%, 4%)
+#     - cash:     现金类 -> 不单独设权益再平衡阈值，归入 defensive_cash 整体监控
+#   shares: 当前持仓份额（部署后请填入券商持仓股数）
+#   cost_price: 持仓成本价（部署后请填入券商成本价，用于计算累计盈亏）
+#   target_weight: 目标占总资产比例（main + dividend + defensive_cash 合计应为 1.0）
+# ==============================================================================
+holdings:
+  - code: "159781"
+    name: "双创50ETF"
+    group: "main"
+    volatility_tier: "high"
+    shares: 0          # TODO: 请填入真实持仓份额（例如 30000）
+    cost_price: 0.0    # TODO: 请填入真实成本价（例如 0.685）
+    target_weight: 0.25
+    # 可选手动覆盖上下限：
+    # min_weight: 0.1875
+    # max_weight: 0.3125
+
+  - code: "510300"
+    name: "沪深300ETF"
+    group: "main"
+    volatility_tier: "medium"
+    shares: 0          # TODO: 请填入真实持仓份额（例如 6500）
+    cost_price: 0.0    # TODO: 请填入真实成本价（例如 3.850）
+    target_weight: 0.25
+
+  - code: "515180"
+    name: "100红利ETF"
+    group: "dividend"
+    volatility_tier: "dividend"
+    shares: 0          # TODO: 请填入真实持仓份额（例如 14000）
+    cost_price: 0.0    # TODO: 请填入真实成本价（例如 1.380）
+    target_weight: 0.20
+
+  - code: "511360"
+    name: "短融ETF"
+    group: "defensive_cash"
+    volatility_tier: "cash"
+    shares: 0          # TODO: 请填入真实持仓份额（例如 200）
+    cost_price: 0.0    # TODO: 请填入真实成本价（例如 110.500）
+    target_weight: 0.0 # 权重已统一并入 defensive_cash (30%)，此处保持 0.0 即可

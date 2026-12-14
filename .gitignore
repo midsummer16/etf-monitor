@@ -1,0 +1,12 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets & local runtime data
+.env
+data/history.csv
+data/state.json
